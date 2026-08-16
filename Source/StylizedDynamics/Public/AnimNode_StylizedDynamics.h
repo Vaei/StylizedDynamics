@@ -107,6 +107,7 @@ struct STYLIZEDDYNAMICS_API FAnimNode_StylizedDynamics : public FAnimNode_Skelet
 	virtual void PreUpdate(const UAnimInstance* InAnimInstance) override;
 	// End of FAnimNode_Base interface
 
+protected:
 	// FAnimNode_SkeletalControlBase interface
 	virtual void UpdateInternal(const FAnimationUpdateContext& Context) override;
 	virtual void EvaluateSkeletalControl_AnyThread(FComponentSpacePoseContext& Output, TArray<FBoneTransform>& OutBoneTransforms) override;

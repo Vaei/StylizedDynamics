@@ -5,7 +5,6 @@
 #include "CoreMinimal.h"
 #include "BonePose.h"
 #include "Misc/HashBuilder.h"
-#include "StylizedDynamicsSolver.h"
 #include "StylizedDynamicsTypes.h"
 
 struct FBoneContainer;
@@ -121,11 +120,10 @@ private:
 	};
 
 	/** Walks Root to End, or follows first children to the end of the branch when End is unset. */
-	static bool ResolveChainBones(const FBoneContainer& RequiredBones, FCompactPoseBoneIndex Root,
-		FCompactPoseBoneIndex End, TArray<FCompactPoseBoneIndex>& OutBones);
+	static bool ResolveChainBones(const FBoneContainer& RequiredBones, const FCompactPoseBoneIndex& Root, const FCompactPoseBoneIndex& End, TArray<FCompactPoseBoneIndex>& OutBones);
 
 	/** Working component space transform of an arbitrary bone, accounting for any simulated ancestor. */
-	FTransform GetWorkingTransform(FCSPose<FCompactPose>& Pose, FCompactPoseBoneIndex BoneIndex, int32 AncestorEntry) const;
+	FTransform GetWorkingTransform(FCSPose<FCompactPose>& Pose, const FCompactPoseBoneIndex& BoneIndex, int32 AncestorEntry) const;
 
 	/** Re-parents a solved transform onto its ancestor's deviation, without that deviation entering the solve. */
 	FTransform CarryAncestorDeviation(const FTransform& InComponentSpace, int32 AncestorEntry) const;

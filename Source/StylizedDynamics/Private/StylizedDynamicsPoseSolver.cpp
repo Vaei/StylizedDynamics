@@ -5,6 +5,7 @@
 #include "Algo/Reverse.h"
 #include "Animation/AnimCurveTypes.h"
 #include "BoneContainer.h"
+#include "StylizedDynamicsSolver.h"
 
 
 FHashBuilder FStylizedDynamicsPoseSolver::BuildHash(const TArray<FStylizedDynamicsBoneSettings>& InBoneSettings,
@@ -36,8 +37,8 @@ FHashBuilder FStylizedDynamicsPoseSolver::BuildHash(const TArray<FStylizedDynami
 	return Hash;
 }
 
-bool FStylizedDynamicsPoseSolver::ResolveChainBones(const FBoneContainer& RequiredBones, FCompactPoseBoneIndex Root,
-	FCompactPoseBoneIndex End, TArray<FCompactPoseBoneIndex>& OutBones)
+bool FStylizedDynamicsPoseSolver::ResolveChainBones(const FBoneContainer& RequiredBones, const FCompactPoseBoneIndex& Root, 
+	const FCompactPoseBoneIndex& End, TArray<FCompactPoseBoneIndex>& OutBones)
 {
 	OutBones.Reset();
 
@@ -239,7 +240,7 @@ void FStylizedDynamicsPoseSolver::Release()
 	bNeedsInit = true;
 }
 
-FTransform FStylizedDynamicsPoseSolver::GetWorkingTransform(FCSPose<FCompactPose>& Pose, FCompactPoseBoneIndex BoneIndex, int32 AncestorEntry) const
+FTransform FStylizedDynamicsPoseSolver::GetWorkingTransform(FCSPose<FCompactPose>& Pose, const FCompactPoseBoneIndex& BoneIndex, int32 AncestorEntry) const
 {
 	const FTransform Authored = Pose.GetComponentSpaceTransform(BoneIndex);
 	if (AncestorEntry == INDEX_NONE)
