@@ -10,25 +10,28 @@ How to wire the two-slot state system.
 
 Add a variable of type `Stylized Dynamics State Machine`. Fill its `States` map: one entry per gameplay tag, each holding that state's `Bones`, `Chains` and `Global`.
 
+<img width="521" height="833" alt="UnrealEditor-Win64-DebugGame_2026-08-16_20-24-27" src="https://github.com/user-attachments/assets/fe0cd534-ac9d-4b9a-97ea-5df25f2e912d" />
+
 ### 2. Update State from Game Thread
 
 Assign the state based on your animation state from `NativeUpdateAnimation()` in C++ or `Event BlueprintUpdateAnimation` in BP:
 
-<!-- TODO image -->
+<img width="819" height="360" alt="UnrealEditor-Win64-DebugGame_2026-08-16_20-18-07" src="https://github.com/user-attachments/assets/c80d7fb4-590e-4185-9537-0f2dc6f72c7d" />
 
 ### 2. Thread-safe update
 
 Call once per frame from your thread-safe update:
 
-<!-- TODO image -->
+<img width="862" height="321" alt="UnrealEditor-Win64-DebugGame_2026-08-16_20-20-06" src="https://github.com/user-attachments/assets/6dddcfb1-07fd-4c36-b666-3c1f53300bd4" />
 
-An empty or unlisted tag is valid - it blends the system out and leaves the authored pose alone.
+> [!TIP]
+> An empty or unlisted tag is valid - it blends the system out and leaves the authored pose alone.
 
 ### 3. Anim graph
 
-<!-- TODO image -->
+<img width="1492" height="312" alt="UnrealEditor-Win64-DebugGame_2026-08-16_20-20-15" src="https://github.com/user-attachments/assets/c50fa266-c51f-412b-af59-8616b4da2dc0" />
 
-On the nodes:
+Cache your pre-existing pose, then on the nodes:
 
 - Slot A node: `Slot = SlotA`, `Slot Config` bound to `StateMachine.SlotA`
 - Slot B node: `Slot = SlotB`, `Slot Config` bound to `StateMachine.SlotB`
