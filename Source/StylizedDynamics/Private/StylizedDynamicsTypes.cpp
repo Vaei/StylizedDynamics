@@ -62,6 +62,27 @@ void FStylizedDynamicsStateMachine::Update(const FGameplayTag& RequestedState, f
 	BlendTimer = BlendTime;
 }
 
+void FStylizedDynamicsStateMachine::ToggleState()
+{
+	const EStylizedDynamicsSlot VisibleSlot = bBlendToSlotB ? EStylizedDynamicsSlot::SlotB : EStylizedDynamicsSlot::SlotA;
+	const EStylizedDynamicsSlot HiddenSlot = bBlendToSlotB ? EStylizedDynamicsSlot::SlotA : EStylizedDynamicsSlot::SlotB;
+
+	if (GetSlotResult(VisibleSlot).State.IsValid())
+	{
+		GetMutableSlotResult(HiddenSlot).Reset();
+		bBlendToSlotB = !bBlendToSlotB;
+		bBlending = true;
+		BlendTimer = BlendTime;
+	}
+	else if (GetSlotResult(HiddenSlot).State.IsValid())
+	{
+		GetMutableSlotResult(VisibleSlot).Reset();
+		bBlendToSlotB = !bBlendToSlotB;
+		bBlending = true;
+		BlendTimer = BlendTime;
+	}
+}
+
 float FStylizedDynamicsChainBias::GetShapedAlpha(float ChainAlpha) const
 {
 	return FMath::Pow(FMath::Clamp(ChainAlpha, 0.f, 1.f), FMath::Max(Falloff, 0.01f));

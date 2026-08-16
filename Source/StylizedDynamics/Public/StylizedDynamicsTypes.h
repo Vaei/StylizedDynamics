@@ -450,6 +450,8 @@ struct STYLIZEDDYNAMICS_API FStylizedDynamicsStateMachine
 
 	/** Call once per frame from the anim instance's thread safe update. */
 	void Update(const FGameplayTag& RequestedState, float DeltaTime);
+	
+	void ToggleState();
 
 	const FStylizedDynamicsSlotResult& GetSlotResult(EStylizedDynamicsSlot Slot) const
 	{
