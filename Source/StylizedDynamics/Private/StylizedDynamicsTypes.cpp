@@ -4,6 +4,64 @@
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(StylizedDynamicsTypes)
 
+void FStylizedDynamicsStateMachine::ApplyStateConfig(const FGameplayTag& State, FStylizedDynamicsSlotResult& OutResult) const
+{
+	OutResult.State = State;
+
+	if (const FStylizedDynamicsState* Config = States.Find(State))
+	{
+		OutResult.Config = *Config;
+		return;
+	}
+
+	OutResult.Config.Bones.BoneSettings.Reset();
+	OutResult.Config.Chains.Chains.Reset();
+}
+
+void FStylizedDynamicsStateMachine::Update(const FGameplayTag& RequestedState, float DeltaTime)
+{
+	const EStylizedDynamicsSlot VisibleSlot = bBlendToSlotB ? EStylizedDynamicsSlot::SlotB : EStylizedDynamicsSlot::SlotA;
+	const EStylizedDynamicsSlot HiddenSlot = bBlendToSlotB ? EStylizedDynamicsSlot::SlotA : EStylizedDynamicsSlot::SlotB;
+
+	FGameplayTag TargetState = RequestedState;
+
+	if (bBlending)
+	{
+		BlendTimer -= DeltaTime;
+		if (BlendTimer <= 0.f)
+		{
+			bBlending = false;
+
+			// The outgoing slot is retired only once it is fully hidden, so it blends out against its last
+			// good configuration rather than being torn down under a visible weight.
+			GetMutableSlotResult(HiddenSlot).Reset();
+
+			if (PendingState.IsValid())
+			{
+				TargetState = PendingState;
+				PendingState = FGameplayTag::EmptyTag;
+			}
+		}
+	}
+
+	if (TargetState == GetSlotResult(VisibleSlot).State)
+	{
+		return;
+	}
+
+	if (bBlending)
+	{
+		// Only one transition can be in flight; the latest request wins once this one finishes.
+		PendingState = TargetState;
+		return;
+	}
+
+	ApplyStateConfig(TargetState, GetMutableSlotResult(HiddenSlot));
+	bBlendToSlotB = !bBlendToSlotB;
+	bBlending = true;
+	BlendTimer = BlendTime;
+}
+
 float FStylizedDynamicsChainBias::GetShapedAlpha(float ChainAlpha) const
 {
 	return FMath::Pow(FMath::Clamp(ChainAlpha, 0.f, 1.f), FMath::Max(Falloff, 0.01f));

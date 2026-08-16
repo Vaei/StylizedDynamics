@@ -2,7 +2,6 @@
 
 #include "AnimGraphNode_StylizedDynamicsStates.h"
 
-#include "StylizedDynamicsGraphNodeShared.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Kismet2/CompilerResultsLog.h"
 
@@ -17,7 +16,9 @@ UAnimGraphNode_StylizedDynamicsStates::UAnimGraphNode_StylizedDynamicsStates(con
 
 FText UAnimGraphNode_StylizedDynamicsStates::GetControllerDescription() const
 {
-	return LOCTEXT("StylizedDynamicsStates", "Stylized Dynamics (States)");
+	return Node.Slot == EStylizedDynamicsSlot::SlotA
+		? LOCTEXT("StylizedDynamicsSlotA", "Stylized Dynamics (Slot A)")
+		: LOCTEXT("StylizedDynamicsSlotB", "Stylized Dynamics (Slot B)");
 }
 
 FString UAnimGraphNode_StylizedDynamicsStates::GetNodeCategory() const
@@ -28,40 +29,22 @@ FString UAnimGraphNode_StylizedDynamicsStates::GetNodeCategory() const
 FText UAnimGraphNode_StylizedDynamicsStates::GetTooltipText() const
 {
 	return LOCTEXT("AnimGraphNode_StylizedDynamicsStates_Tooltip",
-		"Stylized Dynamics with tag keyed states, for dialling one shared bone setup to a different intensity "
-		"per situation. States hold multipliers rather than bone lists, so switching blends instead of popping.");
+		"One of two alternating Stylized Dynamics slots. Place both in the graph feeding a Blend Poses by Bool, "
+		"drive that from the state machine's Blend To Slot B, and bind each node's Slot Config to its slot.");
 }
 
 FText UAnimGraphNode_StylizedDynamicsStates::GetNodeTitle(ENodeTitleType::Type TitleType) const
 {
-	if (Node.States.Num() == 0)
-	{
-		return GetControllerDescription();
-	}
-
-	FFormatNamedArguments Args;
-	Args.Add(TEXT("ControllerDescription"), GetControllerDescription());
-	Args.Add(TEXT("StateCount"), FText::AsNumber(Node.States.Num()));
-
-	const bool bMultiLine = TitleType != ENodeTitleType::ListView && TitleType != ENodeTitleType::MenuTitle;
-	return FText::Format(bMultiLine
-		? LOCTEXT("StatesTitleMultiLine", "{ControllerDescription}\n{StateCount} States")
-		: LOCTEXT("StatesTitleSingleLine", "{ControllerDescription} - {StateCount} States"), Args);
+	return GetControllerDescription();
 }
 
 void UAnimGraphNode_StylizedDynamicsStates::ValidateAnimNodeDuringCompilation(USkeleton* ForSkeleton, FCompilerResultsLog& MessageLog)
 {
 	Super::ValidateAnimNodeDuringCompilation(ForSkeleton, MessageLog);
 
-	StylizedDynamicsGraphNode::Validate(Node, this, MessageLog);
-
-	if (Node.States.Num() == 0)
+	if (Node.SimulationFrequency < 1.f)
 	{
-		MessageLog.Warning(*LOCTEXT("NoStates", "@@ has no states configured and will always use its Global settings.").ToString(), this);
-	}
-	else if (Node.States.Contains(FGameplayTag::EmptyTag))
-	{
-		MessageLog.Warning(*LOCTEXT("EmptyStateTag", "@@ has a state keyed by an empty tag, which can never be selected.").ToString(), this);
+		MessageLog.Warning(*LOCTEXT("BadFrequency", "@@ has a Simulation Frequency below 1 Hz and will barely simulate.").ToString(), this);
 	}
 }
 

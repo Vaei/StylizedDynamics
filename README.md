@@ -58,13 +58,11 @@ Per bone, `External Force Scale` and `External Torque Scale` decide how much eac
 
 The animation modifier takes the same two vectors as constants in component space, since a bake has no world transform.
 
-## States
+## State Switching
 
-`Stylized Dynamics (States)` holds a `TMap<FGameplayTag, ...>` of those multiplier sets and a `State` tag pin. Setting a different tag interpolates every value to the new state's over `Blend Time`, smoothstepped. Interrupting a blend restarts from wherever the values currently sit, so nothing ever jumps.
+To switch states without changing the bones in the arrays, simply bind the property and modify it's contents.
 
-States carry multipliers, not bone lists. That is deliberate: the solver's structure is hashed on bone names, so a state change never re-initialises and never pops - the entire transition is a scalar interpolation. If you genuinely need a different bone set per state, run two nodes and cross-fade them with a Blend Poses by Bool.
-
-Alpha Curve Name is taken from the destination state immediately rather than interpolated, since a curve name has no midpoint.
+If you need to change the entire bone array, then [read the State Switching guide here](Docs/Slots.md)
 
 ## Suppressing a bone
 

@@ -60,11 +60,11 @@ struct STYLIZEDDYNAMICS_API FAnimNode_StylizedDynamics : public FAnimNode_Skelet
 	 * rather than a force, since the solver is massless, so a bone settles at roughly Force / Translation
 	 * Stiffness away from its authored position.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="External Force", meta=(PinShownByDefault, ForceUnits="cm/s2"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="External Force", meta=(PinHiddenByDefault, ForceUnits="cm/s2"))
 	FVector ExternalForce = FVector::ZeroVector;
 
 	/** Angular acceleration about this axis, for swirl and spin. Magnitude is the rate. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="External Force", meta=(PinShownByDefault, ForceUnits="deg/s2"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="External Force", meta=(PinHiddenByDefault, ForceUnits="deg/s2"))
 	FVector ExternalTorque = FVector::ZeroVector;
 
 	/** External Force and Torque are world space. Off treats them as component space, so they follow the mesh. */
@@ -101,6 +101,10 @@ struct STYLIZEDDYNAMICS_API FAnimNode_StylizedDynamics : public FAnimNode_Skelet
 	virtual void GatherDebugData(FNodeDebugData& DebugData) override;
 	virtual bool NeedsDynamicReset() const override { return true; }
 	virtual void ResetDynamics(ETeleportType InTeleportType) override;
+
+	/** On-screen debug text has to be posted from the game thread, which is the only reason this exists. */
+	virtual bool HasPreUpdate() const override { return true; }
+	virtual void PreUpdate(const UAnimInstance* InAnimInstance) override;
 	// End of FAnimNode_Base interface
 
 	// FAnimNode_SkeletalControlBase interface
@@ -118,7 +122,15 @@ protected:
 	/** Fills the solve params from this node. Subclasses override to substitute blended values. */
 	virtual void BuildSolveParams(FComponentSpacePoseContext& Output, FStylizedDynamicsSolveParams& OutParams) const;
 
-	void DrawDebug(FComponentSpacePoseContext& Output) const;
+	/** True when either the CVar or the per-node toggle has debug drawing on. */
+	bool ShouldDrawDebug() const;
+
+#if ENABLE_ANIM_DRAW_DEBUG
+	/** One line of on-screen status. Read on the game thread from PreUpdate, so it must only touch simple state. */
+	virtual FString GetDebugScreenText() const;
+#endif
+
+	virtual void DrawDebug(FComponentSpacePoseContext& Output) const;
 
 	FStylizedDynamicsPoseSolver PoseSolver;
 
@@ -132,6 +144,9 @@ protected:
 
 	/** Only a genuinely long absence means the node was LOD disabled or off the active branch long enough to matter. */
 	float TimeSinceLastEvaluation = 0.f;
+
+	/** This node's accumulated weight in the graph, which is what tells a blended-out slot from an active one. */
+	float CachedBlendWeight = 0.f;
 
 #if WITH_EDITORONLY_DATA
 	/** Diagnostic only. A count that climbs every frame means something upstream is thrashing the simulation. */

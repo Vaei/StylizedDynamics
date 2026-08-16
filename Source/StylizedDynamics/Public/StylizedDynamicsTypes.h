@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Animation/BoneReference.h"
+#include "GameplayTagContainer.h"
 
 #include "StylizedDynamicsTypes.generated.h"
 
@@ -367,6 +368,111 @@ struct STYLIZEDDYNAMICS_API FStylizedDynamicsGlobalSettings
 
 	/** Alpha Curve Name is taken from B rather than interpolated, since a curve name has no midpoint. */
 	static FStylizedDynamicsGlobalSettings Lerp(const FStylizedDynamicsGlobalSettings& A, const FStylizedDynamicsGlobalSettings& B, float Alpha);
+};
+
+/** Which of the two ping-pong solver slots a node instance represents. */
+UENUM(BlueprintType)
+enum class EStylizedDynamicsSlot : uint8
+{
+	SlotA,
+	SlotB
+};
+
+/** Everything a state configures, including the bone set, not just the multipliers. */
+USTRUCT(BlueprintType)
+struct STYLIZEDDYNAMICS_API FStylizedDynamicsState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Setup)
+	FStylizedDynamicsBones Bones;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Setup)
+	FStylizedDynamicsChains Chains;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Global)
+	FStylizedDynamicsGlobalSettings Global;
+};
+
+/** Per-slot snapshot. The slot node copies this into itself before solving. */
+USTRUCT(BlueprintType)
+struct STYLIZEDDYNAMICS_API FStylizedDynamicsSlotResult
+{
+	GENERATED_BODY()
+
+	/** State this slot is hosting. An empty tag means the slot is inactive, and the node does nothing. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Stylized Dynamics")
+	FGameplayTag State;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Stylized Dynamics")
+	FStylizedDynamicsState Config;
+
+	/** Clears only what gates evaluation; the config is fully overwritten whenever a state is assigned. */
+	void Reset()
+	{
+		State = FGameplayTag::EmptyTag;
+		Config.Bones.BoneSettings.Reset();
+		Config.Chains.Chains.Reset();
+	}
+};
+
+/**
+ * Double buffers two solver slots so a state can change the bone set without popping.
+ *
+ * A bone set change rebuilds the solver, so the requested state is always assigned to the *hidden* slot and
+ * bBlendToSlotB is flipped; a Blend Poses by Bool then cross-fades to it, and the rebuild happens while that
+ * slot's pose weight is still ramping from zero. Live on the anim instance, updated from its thread safe update.
+ */
+USTRUCT(BlueprintType)
+struct STYLIZEDDYNAMICS_API FStylizedDynamicsStateMachine
+{
+	GENERATED_BODY()
+
+	/** Per state configuration, keyed by tag. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Stylized Dynamics", meta=(ForceInlineRow))
+	TMap<FGameplayTag, FStylizedDynamicsState> States;
+
+	/** How long the cross-fade lasts. Match this to the Blend Poses by Bool blend time in the anim graph. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Stylized Dynamics", meta=(UIMin="0", ClampMin="0", ForceUnits="s"))
+	float BlendTime = 0.2f;
+
+	/** Drives Blend Poses by Bool. True means Slot B is the visible slot. */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Stylized Dynamics")
+	bool bBlendToSlotB = false;
+
+	/** Bind the Slot A node's Slot Config pin to this. */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Stylized Dynamics")
+	FStylizedDynamicsSlotResult SlotA;
+
+	/** Bind the Slot B node's Slot Config pin to this. */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Stylized Dynamics")
+	FStylizedDynamicsSlotResult SlotB;
+
+	/** Call once per frame from the anim instance's thread safe update. */
+	void Update(const FGameplayTag& RequestedState, float DeltaTime);
+
+	const FStylizedDynamicsSlotResult& GetSlotResult(EStylizedDynamicsSlot Slot) const
+	{
+		return Slot == EStylizedDynamicsSlot::SlotA ? SlotA : SlotB;
+	}
+
+	/** True while either slot is driving, including through a cross-fade out. */
+	bool IsActive() const { return SlotA.State.IsValid() || SlotB.State.IsValid(); }
+
+private:
+
+	FStylizedDynamicsSlotResult& GetMutableSlotResult(EStylizedDynamicsSlot Slot)
+	{
+		return Slot == EStylizedDynamicsSlot::SlotA ? SlotA : SlotB;
+	}
+
+	void ApplyStateConfig(const FGameplayTag& State, FStylizedDynamicsSlotResult& OutResult) const;
+
+	/** A state requested while a cross-fade was already running, applied once it completes. */
+	FGameplayTag PendingState;
+
+	bool bBlending = false;
+	float BlendTimer = 0.f;
 };
 
 /** Convergence thresholds for the animation modifier's steady-state loop warmup. */

@@ -4,6 +4,7 @@
 
 #include "Animation/AnimInstanceProxy.h"
 #include "Animation/AnimStats.h"
+#include "Engine/Engine.h"
 
 #if WITH_EDITOR
 #include "Components/SkeletalMeshComponent.h"
@@ -91,10 +92,35 @@ void FAnimNode_StylizedDynamics::ResetDynamics(ETeleportType InTeleportType)
 	}
 }
 
+void FAnimNode_StylizedDynamics::PreUpdate(const UAnimInstance* InAnimInstance)
+{
+#if ENABLE_ANIM_DRAW_DEBUG
+	// GEngine's on-screen messages are not thread safe, and node evaluation runs on a worker, so this is
+	// posted here instead - PreUpdate is the one hook guaranteed to be on the game thread.
+	if (!ShouldDrawDebug() || GEngine == nullptr)
+	{
+		return;
+	}
+
+	const FColor Color = CachedBlendWeight > 0.5f ? FColor::Green : FColor::Silver;
+	GEngine->AddOnScreenDebugMessage(reinterpret_cast<uint64>(this), 0.1f, Color, GetDebugScreenText());
+#endif
+}
+
+#if ENABLE_ANIM_DRAW_DEBUG
+FString FAnimNode_StylizedDynamics::GetDebugScreenText() const
+{
+	return FString::Printf(TEXT("Stylized Dynamics  |  Blend %.2f  |  Bones %d"),
+		CachedBlendWeight, PoseSolver.GetNumEntries());
+}
+#endif
+
 void FAnimNode_StylizedDynamics::UpdateInternal(const FAnimationUpdateContext& Context)
 {
 	DECLARE_SCOPE_HIERARCHICAL_COUNTER_ANIMNODE(UpdateInternal)
 	FAnimNode_SkeletalControlBase::UpdateInternal(Context);
+
+	CachedBlendWeight = Context.GetFinalBlendWeight();
 
 	const float DeltaTime = Context.GetDeltaTime();
 	PendingDeltaTime += DeltaTime;
@@ -173,21 +199,32 @@ void FAnimNode_StylizedDynamics::BuildSolveParams(FComponentSpacePoseContext& Ou
 	OutParams.ExternalTorqueInComponentSpace = bExternalForceIsWorldSpace ? ComponentToWorld.InverseTransformVectorNoScale(TorqueRadians) : TorqueRadians;
 }
 
-void FAnimNode_StylizedDynamics::DrawDebug(FComponentSpacePoseContext& Output) const
+bool FAnimNode_StylizedDynamics::ShouldDrawDebug() const
 {
 #if ENABLE_ANIM_DRAW_DEBUG
 	bool bDraw = FStylizedDynamicsCVars::DebugStylizedDynamics > 0;
 #if WITH_EDITORONLY_DATA
 	bDraw |= bEnableDebugDraw;
+#endif
+	return bDraw;
+#else
+	return false;
+#endif
+}
+
+void FAnimNode_StylizedDynamics::DrawDebug(FComponentSpacePoseContext& Output) const
+{
+#if ENABLE_ANIM_DRAW_DEBUG
+	if (!ShouldDrawDebug())
+	{
+		return;
+	}
+
+#if WITH_EDITORONLY_DATA
 	const float LifeTime = DebugLifeTime > 0.f ? DebugLifeTime : -1.f;
 #else
 	const float LifeTime = -1.f;
 #endif
-
-	if (!bDraw)
-	{
-		return;
-	}
 
 	// AnimDrawDebug takes world space and queues onto the game thread, so it is safe from a worker evaluation.
 	const FTransform& ComponentToWorld = Output.AnimInstanceProxy->GetComponentTransform();

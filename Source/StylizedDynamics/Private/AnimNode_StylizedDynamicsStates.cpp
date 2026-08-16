@@ -2,78 +2,52 @@
 
 #include "AnimNode_StylizedDynamicsStates.h"
 
+#include "Animation/AnimInstanceProxy.h"
 #include "Animation/AnimStats.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(AnimNode_StylizedDynamicsStates)
 
-const FStylizedDynamicsGlobalSettings& FAnimNode_StylizedDynamicsStates::ResolveState(const FGameplayTag& InState) const
+bool FAnimNode_StylizedDynamicsStates::IsValidToEvaluate(const USkeleton* Skeleton, const FBoneContainer& RequiredBones)
 {
-	if (const FStylizedDynamicsGlobalSettings* Found = States.Find(InState))
-	{
-		return *Found;
-	}
-
-	return Global;
+	// Deliberately not calling Super, whose check reads the bone arrays this node only assigns during evaluate.
+	return SlotConfig.State.IsValid()
+		&& (SlotConfig.Config.Bones.BoneSettings.Num() > 0 || SlotConfig.Config.Chains.Chains.Num() > 0);
 }
 
-void FAnimNode_StylizedDynamicsStates::SnapToState()
+void FAnimNode_StylizedDynamicsStates::EvaluateSkeletalControl_AnyThread(FComponentSpacePoseContext& Output, TArray<FBoneTransform>& OutBoneTransforms)
 {
-	ActiveState = State;
-	BlendedGlobal = ResolveState(State);
-	BlendSource = BlendedGlobal;
-	BlendRemaining = 0.f;
-	BlendDuration = 0.f;
+	DECLARE_SCOPE_HIERARCHICAL_COUNTER_ANIMNODE(EvaluateSkeletalControl_AnyThread)
+
+	// Changing the bone set is the only thing that rebuilds the solver, and the state machine only ever
+	// assigns to the hidden slot, so that rebuild is masked by the cross-fade to this slot.
+	Bones = SlotConfig.Config.Bones;
+	Chains = SlotConfig.Config.Chains;
+	Global = SlotConfig.Config.Global;
+
+	FAnimNode_StylizedDynamics::EvaluateSkeletalControl_AnyThread(Output, OutBoneTransforms);
 }
 
-void FAnimNode_StylizedDynamicsStates::Initialize_AnyThread(const FAnimationInitializeContext& Context)
+#if ENABLE_ANIM_DRAW_DEBUG
+FString FAnimNode_StylizedDynamicsStates::GetDebugScreenText() const
 {
-	DECLARE_SCOPE_HIERARCHICAL_COUNTER_ANIMNODE(Initialize_AnyThread)
-	FAnimNode_StylizedDynamics::Initialize_AnyThread(Context);
-
-	SnapToState();
+	// Which slot is hosting what, and how much of it is actually reaching the pose. During a transition the
+	// two slots should read different states, with the incoming one's weight climbing.
+	return FString::Printf(TEXT("Stylized Dynamics  Slot %s  |  State %s  |  Blend %.2f  |  Bones %d"),
+		Slot == EStylizedDynamicsSlot::SlotA ? TEXT("A") : TEXT("B"),
+		SlotConfig.State.IsValid() ? *SlotConfig.State.ToString() : TEXT("None"),
+		CachedBlendWeight,
+		PoseSolver.GetNumEntries());
 }
-
-void FAnimNode_StylizedDynamicsStates::UpdateInternal(const FAnimationUpdateContext& Context)
-{
-	DECLARE_SCOPE_HIERARCHICAL_COUNTER_ANIMNODE(UpdateInternal)
-	FAnimNode_StylizedDynamics::UpdateInternal(Context);
-
-	if (State != ActiveState)
-	{
-		// Interrupting mid-blend restarts from wherever the values currently sit, so no value ever jumps.
-		BlendSource = BlendedGlobal;
-		ActiveState = State;
-		BlendDuration = FMath::Max(BlendTime, 0.f);
-		BlendRemaining = BlendDuration;
-	}
-
-	if (BlendRemaining > 0.f && BlendDuration > 0.f)
-	{
-		BlendRemaining = FMath::Max(BlendRemaining - Context.GetDeltaTime(), 0.f);
-
-		const float BlendAlpha = FMath::SmoothStep(0.f, 1.f, 1.f - (BlendRemaining / BlendDuration));
-		BlendedGlobal = FStylizedDynamicsGlobalSettings::Lerp(BlendSource, ResolveState(ActiveState), BlendAlpha);
-	}
-	else
-	{
-		BlendedGlobal = ResolveState(ActiveState);
-	}
-}
-
-void FAnimNode_StylizedDynamicsStates::BuildSolveParams(FComponentSpacePoseContext& Output, FStylizedDynamicsSolveParams& OutParams) const
-{
-	FAnimNode_StylizedDynamics::BuildSolveParams(Output, OutParams);
-
-	OutParams.Global = BlendedGlobal;
-}
+#endif
 
 void FAnimNode_StylizedDynamicsStates::GatherDebugData(FNodeDebugData& DebugData)
 {
 	DECLARE_SCOPE_HIERARCHICAL_COUNTER_ANIMNODE(GatherDebugData)
 
 	FString DebugLine = DebugData.GetNodeName(this);
-	DebugLine += FString::Printf(TEXT("(State: %s, Blending: %.2fs, Simulated: %d) "),
-		*ActiveState.ToString(), BlendRemaining, PoseSolver.GetNumEntries());
+	DebugLine += FString::Printf(TEXT("(Slot: %s, State: %s, Simulated: %d) "),
+		Slot == EStylizedDynamicsSlot::SlotA ? TEXT("A") : TEXT("B"),
+		*SlotConfig.State.ToString(), PoseSolver.GetNumEntries());
 	AddDebugNodeData(DebugLine);
 
 	DebugData.AddDebugItem(DebugLine);
