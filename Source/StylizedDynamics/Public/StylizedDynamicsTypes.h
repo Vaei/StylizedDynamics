@@ -66,6 +66,68 @@ struct STYLIZEDDYNAMICS_API FStylizedDynamicsRotationSettings
 	bool IsRelevant() const { return Weight > UE_KINDA_SMALL_NUMBER && MaxAngleDegrees > UE_KINDA_SMALL_NUMBER; }
 };
 
+/** Axis a bone squashes and stretches along, in its own space. */
+UENUM(BlueprintType)
+enum class EStylizedDynamicsStretchAxis : uint8
+{
+	/** The cardinal axis nearest the reference pose direction to the first child. Correct for almost every rig. */
+	Automatic,
+	X,
+	Y,
+	Z
+};
+
+USTRUCT(BlueprintType)
+struct STYLIZEDDYNAMICS_API FStylizedDynamicsScaleSettings
+{
+	GENERATED_BODY()
+
+	/**
+	 * Squash and stretch driven by the same deviation that produces the lag, so it stretches while the bone
+	 * trails the authored pose and squashes as it overshoots. 0 disables it, negative inverts it.
+	 *
+	 * The deviation is read before Translation Weight, so a weight of 0 squashes the bone without moving it.
+	 * Translation Max Offset still bounds it, so leaving that at 0 disables squash and stretch too.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Scale, meta=(UIMin="-1", ClampMin="-2", UIMax="1", ClampMax="2", Delta="0.05"))
+	float Amount = 0.f;
+
+	/** Deviation that reaches the full Amount. Smaller reaches full stretch sooner. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Scale, meta=(UIMin="1", ClampMin="0.01", UIMax="50", ForceUnits="cm"))
+	float ReferenceOffset = 10.f;
+
+	/** How long the stretch takes to follow the deviation. Raise it if the squash reads as a snap. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Scale, meta=(UIMin="0", ClampMin="0", UIMax="0.5", Delta="0.01", ForceUnits="s"))
+	float Smoothing = 0.08f;
+
+	/**
+	 * How long a deviation has to hold before it counts as the bone's new neutral.
+	 *
+	 * Gravity sag and the constant trail from Velocity Influence are permanent offsets, so without this the
+	 * bone sits squashed while standing still. 0 measures against the authored pose instead.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Scale, meta=(UIMin="0", ClampMin="0", UIMax="4", Delta="0.05", ForceUnits="s"))
+	float RestAdaptTime = 0.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Scale)
+	EStylizedDynamicsStretchAxis Axis = EStylizedDynamicsStretchAxis::Automatic;
+
+	/** Thin the other two axes as the bone stretches, so it keeps roughly its volume. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Scale)
+	bool bPreserveVolume = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Scale, meta=(UIMin="0.1", ClampMin="0.01", UIMax="1", ClampMax="1", Delta="0.05", ForceUnits="x"))
+	float MinScale = 0.6f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Scale, meta=(UIMin="1", ClampMin="1", UIMax="4", Delta="0.05", ForceUnits="x"))
+	float MaxScale = 1.8f;
+
+	bool IsRelevant() const
+	{
+		return FMath::Abs(Amount) > UE_KINDA_SMALL_NUMBER && ReferenceOffset > UE_KINDA_SMALL_NUMBER;
+	}
+};
+
 USTRUCT(BlueprintType)
 struct STYLIZEDDYNAMICS_API FStylizedDynamicsResponseSettings
 {
@@ -144,6 +206,9 @@ struct STYLIZEDDYNAMICS_API FStylizedDynamicsBoneSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Rotation)
 	FStylizedDynamicsRotationSettings Rotation;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Scale)
+	FStylizedDynamicsScaleSettings Scale;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Motion Response")
 	FStylizedDynamicsResponseSettings Response;
 
@@ -158,7 +223,7 @@ struct STYLIZEDDYNAMICS_API FStylizedDynamicsBoneSettings
 	{
 		return Style.BlendWeight > UE_KINDA_SMALL_NUMBER
 			&& Style.Exaggeration > UE_KINDA_SMALL_NUMBER
-			&& (Translation.IsRelevant() || Rotation.IsRelevant());
+			&& (Translation.IsRelevant() || Rotation.IsRelevant() || Scale.IsRelevant());
 	}
 };
 
@@ -246,6 +311,9 @@ struct STYLIZEDDYNAMICS_API FStylizedDynamicsChainSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Rotation)
 	FStylizedDynamicsRotationSettings Rotation;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Scale)
+	FStylizedDynamicsScaleSettings Scale;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Motion Response")
 	FStylizedDynamicsResponseSettings Response;
 
@@ -303,6 +371,18 @@ struct STYLIZEDDYNAMICS_API FStylizedDynamicsRotationScalars
 };
 
 USTRUCT(BlueprintType)
+struct STYLIZEDDYNAMICS_API FStylizedDynamicsScaleScalars
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Scale, meta=(UIMin="0", ClampMin="0", UIMax="4", Delta="0.05", ForceUnits="x"))
+	float Amount = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Scale, meta=(UIMin="0", ClampMin="0.01", UIMax="4", Delta="0.05", ForceUnits="x"))
+	float ReferenceOffset = 1.f;
+};
+
+USTRUCT(BlueprintType)
 struct STYLIZEDDYNAMICS_API FStylizedDynamicsResponseScalars
 {
 	GENERATED_BODY()
@@ -356,6 +436,9 @@ struct STYLIZEDDYNAMICS_API FStylizedDynamicsGlobalSettings
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Rotation)
 	FStylizedDynamicsRotationScalars Rotation;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Scale)
+	FStylizedDynamicsScaleScalars Scale;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Motion Response")
 	FStylizedDynamicsResponseScalars Response;
@@ -528,6 +611,17 @@ struct FStylizedDynamicsBoneState
 	FVector FeedForwardOffset = FVector::ZeroVector;
 	FVector FeedForwardRotationVector = FVector::ZeroVector;
 
+	/** Squash and stretch along the bone, 1 being neutral. Smoothed and saturated, so it is stateful. */
+	float Stretch = 1.f;
+
+	/**
+	 * Slowly following average of the deviation, subtracted before the stretch is derived from it.
+	 *
+	 * Gravity sag and a constant velocity trail are permanent offsets, so measuring stretch against the raw
+	 * deviation would leave a bone squashed while it is standing still.
+	 */
+	FVector StretchBaseline = FVector::ZeroVector;
+
 	/**
 	 * The same four values one simulation step ago.
 	 *
@@ -539,6 +633,7 @@ struct FStylizedDynamicsBoneState
 	FQuat PrevStepRotationOffset = FQuat::Identity;
 	FVector PrevStepFeedForwardOffset = FVector::ZeroVector;
 	FVector PrevStepFeedForwardRotationVector = FVector::ZeroVector;
+	float PrevStepStretch = 1.f;
 
 	FVector PrevTargetLocation = FVector::ZeroVector;
 	FVector PrevTargetLinearVelocity = FVector::ZeroVector;

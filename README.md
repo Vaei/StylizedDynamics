@@ -36,6 +36,10 @@ Authored transform -> solver -> lagged / overshooting transform -> blend against
 
 Scales the deviation, not the spring. The integrated state stays physical at any value, so pushing it to 3.0 amplifies the look rather than destabilising it. 1.0 is the simulated response, 1.5 reads as cartoony, 2.0 and above is strongly exaggerated.
 
+## Squash and stretch
+
+`Scale` turns the same deviation that produces the lag into non-uniform scale on the bone. It stretches while the bone trails the authored pose and squashes as it overshoots, so nothing extra is simulated and the existing knobs shape it: `Inertia` for how far it lags, `Velocity Influence` for a speed-proportional stretch, `Acceleration Influence` for an impact snap, `Exaggeration` for how far the whole thing goes.
+
 ## Chains
 
 `Chains` configures a whole run of bones from one entry instead of listing every spine or tail bone by hand. Set `Root Bone` and `End Bone`, or leave `End Bone` as None and the chain follows first children to the end of the branch.

@@ -117,7 +117,13 @@ private:
 
 		/** Nearest ancestor that is also simulated, so a child can inherit its parent's secondary motion. */
 		int32 AncestorEntry = INDEX_NONE;
+
+		/** Cardinal axis down the bone, used when the settings leave the stretch axis on Automatic. */
+		FVector AutoStretchAxis = FVector::XAxisVector;
 	};
+
+	/** Cardinal axis nearest the reference pose direction from a bone to its first child, in that bone's space. */
+	static FVector ResolveStretchAxis(const FBoneContainer& RequiredBones, FCompactPoseBoneIndex BoneIndex);
 
 	/** Walks Root to End, or follows first children to the end of the branch when End is unset. */
 	static bool ResolveChainBones(const FBoneContainer& RequiredBones, const FCompactPoseBoneIndex& Root, const FCompactPoseBoneIndex& End, TArray<FCompactPoseBoneIndex>& OutBones);
@@ -143,7 +149,11 @@ private:
 
 	TArray<FStylizedDynamicsBoneState> States;
 	TArray<FTransform> AuthoredComponentSpace;
+
+	/** Deliberately holds the authored scale, never the squash and stretch, so descendants' frames stay clean. */
 	TArray<FTransform> SolvedComponentSpace;
+
+	TArray<FVector> SolvedStretch;
 
 	/** Leftover frame time carried between evaluations, so the fixed step is honoured across variable frames. */
 	float SimulationTimeAccumulator = 0.f;

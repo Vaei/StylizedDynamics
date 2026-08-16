@@ -90,6 +90,30 @@ bool FStylizedDynamicsPoseSolver::ResolveChainBones(const FBoneContainer& Requir
 	return OutBones.Num() > 0;
 }
 
+FVector FStylizedDynamicsPoseSolver::ResolveStretchAxis(const FBoneContainer& RequiredBones, FCompactPoseBoneIndex BoneIndex)
+{
+	const int32 NumBones = RequiredBones.GetCompactPoseNumBones();
+	for (int32 Candidate = BoneIndex.GetInt() + 1; Candidate < NumBones; ++Candidate)
+	{
+		const FCompactPoseBoneIndex CandidateIndex(Candidate);
+		if (RequiredBones.GetParentBoneIndex(CandidateIndex) != BoneIndex)
+		{
+			continue;
+		}
+
+		// A child's reference pose translation is the direction down the bone, expressed in this bone's space.
+		// Snapped to a cardinal axis because a scale off the axes is a shear, which FTransform cannot hold.
+		const FVector Direction = RequiredBones.GetRefPoseTransform(CandidateIndex).GetTranslation().GetAbs();
+		if (Direction.X >= Direction.Y && Direction.X >= Direction.Z)
+		{
+			return FVector::XAxisVector;
+		}
+		return Direction.Y >= Direction.Z ? FVector::YAxisVector : FVector::ZAxisVector;
+	}
+
+	return FVector::XAxisVector;
+}
+
 void FStylizedDynamicsPoseSolver::InitializeIfNeeded(TArray<FStylizedDynamicsBoneSettings>& InBoneSettings,
 	TArray<FStylizedDynamicsChainSettings>& InChains, const FBoneContainer& RequiredBones)
 {
@@ -220,12 +244,15 @@ void FStylizedDynamicsPoseSolver::Initialize(TArray<FStylizedDynamicsBoneSetting
 			Entry.AncestorEntry = Entries.IndexOfByPredicate([Ancestor](const FEntry& Other) { return Other.BoneIndex == Ancestor; });
 			Ancestor = RequiredBones.GetParentBoneIndex(Ancestor);
 		}
+
+		Entry.AutoStretchAxis = ResolveStretchAxis(RequiredBones, Entry.BoneIndex);
 	}
 
 	States.Reset();
 	States.SetNum(Entries.Num());
 	AuthoredComponentSpace.SetNum(Entries.Num());
 	SolvedComponentSpace.SetNum(Entries.Num());
+	SolvedStretch.Init(FVector::OneVector, Entries.Num());
 
 	bResetRequested = true;
 }
@@ -236,6 +263,7 @@ void FStylizedDynamicsPoseSolver::Release()
 	States.Reset();
 	AuthoredComponentSpace.Reset();
 	SolvedComponentSpace.Reset();
+	SolvedStretch.Reset();
 	bResetRequested = true;
 	bNeedsInit = true;
 }
@@ -269,12 +297,16 @@ FTransform FStylizedDynamicsPoseSolver::CarryAncestorDeviation(const FTransform&
 FTransform FStylizedDynamicsPoseSolver::GetSolvedLocalTransform(FCSPose<FCompactPose>& Pose, int32 EntryIndex) const
 {
 	const FEntry& Entry = Entries[EntryIndex];
-	if (Entry.ParentBoneIndex == INDEX_NONE)
+
+	FTransform Local = SolvedComponentSpace[EntryIndex];
+	if (Entry.ParentBoneIndex != INDEX_NONE)
 	{
-		return SolvedComponentSpace[EntryIndex];
+		Local = Local.GetRelativeTransform(GetWorkingTransform(Pose, Entry.ParentBoneIndex, Entry.AncestorEntry));
 	}
 
-	return SolvedComponentSpace[EntryIndex].GetRelativeTransform(GetWorkingTransform(Pose, Entry.ParentBoneIndex, Entry.AncestorEntry));
+	// Applied after the relative transform rather than before it, since neither operand carries the stretch.
+	Local.SetScale3D(Local.GetScale3D() * SolvedStretch[EntryIndex]);
+	return Local;
 }
 
 void FStylizedDynamicsPoseSolver::Solve(FCSPose<FCompactPose>& Pose, const FBlendedCurve* Curves,
@@ -396,6 +428,7 @@ void FStylizedDynamicsPoseSolver::Solve(FCSPose<FCompactPose>& Pose, const FBlen
 			// Suppressed bones still anchor their children, but contribute nothing and hold no stale state.
 			FStylizedDynamicsSolver::Reset(State, TargetInFrame);
 			SolvedComponentSpace[EntryIndex] = CarryAncestorDeviation(Authored, Entry.AncestorEntry);
+			SolvedStretch[EntryIndex] = FVector::OneVector;
 			continue;
 		}
 
@@ -408,14 +441,30 @@ void FStylizedDynamicsPoseSolver::Solve(FCSPose<FCompactPose>& Pose, const FBlen
 		Context.ExternalForceInSimSpace = Frame.InverseTransformVectorNoScale(Params.ExternalForceInComponentSpace);
 		Context.ExternalTorqueInSimSpace = Frame.InverseTransformVectorNoScale(Params.ExternalTorqueInComponentSpace);
 
-		const FTransform SolvedInFrame = FStylizedDynamicsSolver::Step(Setting, State, TargetInFrame, Context, BoneAlpha);
+		switch (Setting.Scale.Axis)
+		{
+		case EStylizedDynamicsStretchAxis::X:	Context.StretchAxisInBoneSpace = FVector::XAxisVector; break;
+		case EStylizedDynamicsStretchAxis::Y:	Context.StretchAxisInBoneSpace = FVector::YAxisVector; break;
+		case EStylizedDynamicsStretchAxis::Z:	Context.StretchAxisInBoneSpace = FVector::ZAxisVector; break;
+		default:								Context.StretchAxisInBoneSpace = Entry.AutoStretchAxis; break;
+		}
+
+		FVector Stretch = FVector::OneVector;
+		const FTransform SolvedInFrame = FStylizedDynamicsSolver::Step(Setting, State, TargetInFrame, Context, BoneAlpha, Stretch);
 
 		// The ancestor's deviation is carried rigidly after the solve rather than driven through it, so a
 		// chain still hangs together without each joint amplifying the one above it.
 		const FTransform Solved = CarryAncestorDeviation(SolvedInFrame * Frame, Entry.AncestorEntry);
 
+		// The stretch stays out of the composed frame, so it can neither be sheared by a rotation it is
+		// multiplied through nor compound down a chain of simulated bones. Descendants of a stretched bone
+		// still ride along, because the engine rebuilds their component space from the transform written here.
 		SolvedComponentSpace[EntryIndex] = Solved;
-		OutBoneTransforms.Add(FBoneTransform(Entry.BoneIndex, Solved));
+		SolvedStretch[EntryIndex] = Stretch;
+
+		FTransform Output = Solved;
+		Output.SetScale3D(Solved.GetScale3D() * Stretch);
+		OutBoneTransforms.Add(FBoneTransform(Entry.BoneIndex, Output));
 	}
 }
 
@@ -447,6 +496,13 @@ bool FStylizedDynamicsPoseSolver::HasConverged(const TArray<FStylizedDynamicsBon
 		if (FVector::Dist(A.Offset, B.Offset) > Tolerances.Position
 			|| FVector::Dist(A.LinearVelocity, B.LinearVelocity) > Tolerances.Velocity
 			|| FVector::Dist(A.AngularVelocity, B.AngularVelocity) > AngularVelocityTolerance)
+		{
+			return false;
+		}
+
+		// The stretch follows the deviation on its own time constant, so it can still be settling after the
+		// spring has. A ratio rather than a distance, hence a fixed tolerance rather than an authored one.
+		if (FMath::Abs(A.Stretch - B.Stretch) > 0.001f)
 		{
 			return false;
 		}

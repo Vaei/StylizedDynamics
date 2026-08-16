@@ -56,6 +56,59 @@ namespace StylizedDynamics
 			}
 		}
 
+		/** Fraction of the remaining distance an exponential follower covers in one step. */
+		static float FollowRate(float TimeConstant, float Step)
+		{
+			return TimeConstant > UE_KINDA_SMALL_NUMBER ? 1.f - FMath::Exp(-Step / TimeConstant) : 1.f;
+		}
+
+		/**
+		 * Eases the stretch into its bounds rather than clamping at them.
+		 *
+		 * A hard clamp holds the bone at the limit for as long as the deviation stays past it and then releases
+		 * in one step, which is the snap. Saturating asymptotically means the bound is approached but never
+		 * reached, so the stretch is always still moving with the deviation.
+		 */
+		static float SaturateStretch(float Excess, float MinScale, float MaxScale)
+		{
+			const float Range = Excess >= 0.f
+				? FMath::Max(MaxScale - 1.f, UE_KINDA_SMALL_NUMBER)
+				: FMath::Max(1.f - MinScale, UE_KINDA_SMALL_NUMBER);
+
+			return 1.f + Range * FMath::Tanh(Excess / Range);
+		}
+
+		static void SolveStretch(const FStylizedDynamicsBoneSettings& Settings, FStylizedDynamicsBoneState& State,
+			const FQuat& TargetRotation, float Step, const FStylizedDynamicsSolveContext& Context)
+		{
+			const FStylizedDynamicsScaleSettings& Scale = Settings.Scale;
+			if (!Scale.IsRelevant())
+			{
+				State.StretchBaseline = FVector::ZeroVector;
+				State.Stretch = 1.f;
+				return;
+			}
+
+			const FVector Total = State.Offset + State.FeedForwardOffset;
+			if (Scale.RestAdaptTime > UE_KINDA_SMALL_NUMBER)
+			{
+				State.StretchBaseline += (Total - State.StretchBaseline) * FollowRate(Scale.RestAdaptTime, Step);
+			}
+			else
+			{
+				State.StretchBaseline = FVector::ZeroVector;
+			}
+
+			const FVector Axis = TargetRotation.RotateVector(Context.StretchAxisInBoneSpace);
+			const double Along = FVector::DotProduct(Total - State.StretchBaseline, Axis)
+				* FMath::Max(Settings.Style.Exaggeration, 0.f) / FMath::Max(Scale.ReferenceOffset, UE_KINDA_SMALL_NUMBER);
+
+			const float MinScale = FMath::Max(Scale.MinScale, 0.01f);
+			const float Target = SaturateStretch(Scale.Amount * static_cast<float>(Along), MinScale, FMath::Max(Scale.MaxScale, MinScale));
+
+			State.Stretch += (Target - State.Stretch) * FollowRate(Scale.Smoothing, Step);
+		}
+
 		static void Integrate(const FStylizedDynamicsBoneSettings& Settings, FStylizedDynamicsBoneState& State,
 			const FVector& TargetLocation, const FQuat& TargetRotation, float Step,
 			const FStylizedDynamicsSolveContext& Context)
@@ -66,6 +119,7 @@ namespace StylizedDynamics
 			State.PrevStepRotationOffset = State.RotationOffset;
 			State.PrevStepFeedForwardOffset = State.FeedForwardOffset;
 			State.PrevStepFeedForwardRotationVector = State.FeedForwardRotationVector;
+			State.PrevStepStretch = State.Stretch;
 
 			const float InvStep = 1.f / Step;
 
@@ -97,6 +151,8 @@ namespace StylizedDynamics
 
 			State.FeedForwardOffset = -(TargetLinearVelocity * Response.VelocityInfluence + TargetLinearAccel * Response.AccelerationInfluence);
 			State.FeedForwardRotationVector = -(TargetAngularVelocity * Response.VelocityInfluence + TargetAngularAccel * Response.AccelerationInfluence);
+
+			SolveStretch(Settings, State, TargetRotation, Step, Context);
 
 			State.PrevTargetLocation = TargetLocation;
 			State.PrevTargetLinearVelocity = TargetLinearVelocity;
@@ -132,11 +188,14 @@ void FStylizedDynamicsSolver::Reset(FStylizedDynamicsBoneState& State, const FTr
 	State.AngularVelocity = FVector::ZeroVector;
 	State.FeedForwardOffset = FVector::ZeroVector;
 	State.FeedForwardRotationVector = FVector::ZeroVector;
+	State.Stretch = 1.f;
+	State.StretchBaseline = FVector::ZeroVector;
 
 	State.PrevStepOffset = FVector::ZeroVector;
 	State.PrevStepRotationOffset = FQuat::Identity;
 	State.PrevStepFeedForwardOffset = FVector::ZeroVector;
 	State.PrevStepFeedForwardRotationVector = FVector::ZeroVector;
+	State.PrevStepStretch = 1.f;
 
 	State.PrevTargetLocation = TargetInSimSpace.GetTranslation();
 	State.PrevTargetLinearVelocity = FVector::ZeroVector;
@@ -147,7 +206,8 @@ void FStylizedDynamicsSolver::Reset(FStylizedDynamicsBoneState& State, const FTr
 }
 
 FTransform FStylizedDynamicsSolver::Step(const FStylizedDynamicsBoneSettings& Settings, FStylizedDynamicsBoneState& State,
-	const FTransform& TargetInSimSpace, const FStylizedDynamicsSolveContext& Context, float BoneAlpha)
+	const FTransform& TargetInSimSpace, const FStylizedDynamicsSolveContext& Context, float BoneAlpha,
+	FVector& OutStretch)
 {
 	using namespace StylizedDynamics::Private;
 
@@ -175,12 +235,15 @@ FTransform FStylizedDynamicsSolver::Step(const FStylizedDynamicsBoneSettings& Se
 		}
 	}
 
-	return Compose(Settings, State, TargetInSimSpace, BoneAlpha, Context.InterpolationAlpha);
+	return Compose(Settings, State, TargetInSimSpace, BoneAlpha, Context.InterpolationAlpha, Context.StretchAxisInBoneSpace, OutStretch);
 }
 
 FTransform FStylizedDynamicsSolver::Compose(const FStylizedDynamicsBoneSettings& Settings, const FStylizedDynamicsBoneState& State,
-	const FTransform& TargetInSimSpace, float BoneAlpha, float InterpolationAlpha)
+	const FTransform& TargetInSimSpace, float BoneAlpha, float InterpolationAlpha,
+	const FVector& StretchAxisInBoneSpace, FVector& OutStretch)
 {
+	OutStretch = FVector::OneVector;
+
 	const float Exaggeration = FMath::Max(Settings.Style.Exaggeration, 0.f);
 
 	// The simulation runs at a fixed rate that rarely divides into the frame rate, so the output is read
@@ -196,6 +259,19 @@ FTransform FStylizedDynamicsSolver::Compose(const FStylizedDynamicsBoneSettings&
 	FVector Offset = (StateOffset + StateFeedForward) * (Exaggeration * Settings.Translation.Weight);
 	Offset = Offset.GetClampedToMaxSize(Settings.Translation.MaxOffset);
 
+	if (Settings.Scale.IsRelevant())
+	{
+		const float Stretch = FMath::Max(FMath::Lerp(State.PrevStepStretch, State.Stretch, StepAlpha), 0.01f);
+		const float Perpendicular = Settings.Scale.bPreserveVolume ? 1.f / FMath::Sqrt(Stretch) : 1.f;
+
+		// Blending by the axis rather than indexing it keeps a non-cardinal axis meaningful instead of snapping.
+		const FVector Along3 = StretchAxisInBoneSpace.GetAbs();
+		OutStretch = FVector(
+			FMath::Lerp(Perpendicular, Stretch, Along3.X),
+			FMath::Lerp(Perpendicular, Stretch, Along3.Y),
+			FMath::Lerp(Perpendicular, Stretch, Along3.Z));
+	}
+
 	FVector RotationVector = (StateRotation + StateFeedForwardRotation) * (Exaggeration * Settings.Rotation.Weight);
 	RotationVector = RotationVector.GetClampedToMaxSize(FMath::DegreesToRadians(Settings.Rotation.MaxAngleDegrees));
 
@@ -209,6 +285,8 @@ FTransform FStylizedDynamicsSolver::Compose(const FStylizedDynamicsBoneSettings&
 	{
 		return Stylized;
 	}
+
+	OutStretch = FMath::Lerp(FVector::OneVector, OutStretch, static_cast<double>(Alpha));
 
 	FTransform Result;
 	Result.Blend(TargetInSimSpace, Stylized, Alpha);

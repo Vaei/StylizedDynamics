@@ -124,6 +124,7 @@ FStylizedDynamicsBoneSettings FStylizedDynamicsChainSettings::BuildSettings(floa
 	Result.bEnabled = bEnabled;
 	Result.Translation = Translation;
 	Result.Rotation = Rotation;
+	Result.Scale = Scale;
 	Result.Response = Response;
 	Result.Style = Style;
 
@@ -159,6 +160,9 @@ FStylizedDynamicsBoneSettings FStylizedDynamicsGlobalSettings::Apply(const FStyl
 	Result.Rotation.Damping *= Rotation.Damping;
 	Result.Rotation.MaxAngleDegrees *= Rotation.MaxAngleDegrees;
 
+	Result.Scale.Amount *= Scale.Amount;
+	Result.Scale.ReferenceOffset *= Scale.ReferenceOffset;
+
 	Result.Response.Inertia *= Response.Inertia;
 	Result.Response.VelocityInfluence *= Response.VelocityInfluence;
 	Result.Response.AccelerationInfluence *= Response.AccelerationInfluence;
@@ -185,6 +189,9 @@ FStylizedDynamicsGlobalSettings FStylizedDynamicsGlobalSettings::Lerp(const FSty
 	Result.Rotation.Stiffness = FMath::Lerp(A.Rotation.Stiffness, B.Rotation.Stiffness, Alpha);
 	Result.Rotation.Damping = FMath::Lerp(A.Rotation.Damping, B.Rotation.Damping, Alpha);
 	Result.Rotation.MaxAngleDegrees = FMath::Lerp(A.Rotation.MaxAngleDegrees, B.Rotation.MaxAngleDegrees, Alpha);
+
+	Result.Scale.Amount = FMath::Lerp(A.Scale.Amount, B.Scale.Amount, Alpha);
+	Result.Scale.ReferenceOffset = FMath::Lerp(A.Scale.ReferenceOffset, B.Scale.ReferenceOffset, Alpha);
 
 	Result.Response.Inertia = FMath::Lerp(A.Response.Inertia, B.Response.Inertia, Alpha);
 	Result.Response.VelocityInfluence = FMath::Lerp(A.Response.VelocityInfluence, B.Response.VelocityInfluence, Alpha);

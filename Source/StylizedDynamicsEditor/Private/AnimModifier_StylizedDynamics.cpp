@@ -15,7 +15,7 @@
 int32 UAnimModifier_StylizedDynamics::GetNativeClassRevision() const
 {
 	// Bump when the solver maths changes, so already applied instances are flagged as out of date.
-	return 2;
+	return 3;
 }
 
 void UAnimModifier_StylizedDynamics::OnApply_Implementation(UAnimSequence* AnimationSequence)

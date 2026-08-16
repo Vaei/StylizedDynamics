@@ -34,6 +34,9 @@ struct FStylizedDynamicsSolveContext
 
 	/** How far real time sits past the last completed step, 0..1. 1 uses the stepped state directly. */
 	float InterpolationAlpha = 1.f;
+
+	/** Unit axis, in the bone's own space, that squash and stretch acts along. */
+	FVector StretchAxisInBoneSpace = FVector::XAxisVector;
 };
 
 /**
@@ -47,13 +50,22 @@ public:
 	/** Clears the deviation and seeds the target history, so the next step cannot produce an impulse. */
 	static void Reset(FStylizedDynamicsBoneState& State, const FTransform& TargetInSimSpace);
 
-	/** Advances one bone. Target and result are both in simulation space. BoneAlpha is the curve-driven scalar, not the blend weight. */
+	/**
+	 * Advances one bone. Target and result are both in simulation space. BoneAlpha is the curve-driven scalar,
+	 * not the blend weight.
+	 *
+	 * @param OutStretch Squash and stretch multiplier for the bone's own scale. Handed back separately rather
+	 *                   than folded into the result, because a non-uniform scale cannot survive being multiplied
+	 *                   through a rotation and the caller composes this transform into other frames.
+	 */
 	static FTransform Step(const FStylizedDynamicsBoneSettings& Settings, FStylizedDynamicsBoneState& State,
-		const FTransform& TargetInSimSpace, const FStylizedDynamicsSolveContext& Context, float BoneAlpha);
+		const FTransform& TargetInSimSpace, const FStylizedDynamicsSolveContext& Context, float BoneAlpha,
+		FVector& OutStretch);
 
 	/** Builds the stylized transform from the current state without advancing it. */
 	static FTransform Compose(const FStylizedDynamicsBoneSettings& Settings, const FStylizedDynamicsBoneState& State,
-		const FTransform& TargetInSimSpace, float BoneAlpha, float InterpolationAlpha);
+		const FTransform& TargetInSimSpace, float BoneAlpha, float InterpolationAlpha,
+		const FVector& StretchAxisInBoneSpace, FVector& OutStretch);
 
 	/** Shortest-arc rotation vector (axis * angle in radians) of a rotation offset. */
 	static FVector ToRotationVector(const FQuat& Rotation);
