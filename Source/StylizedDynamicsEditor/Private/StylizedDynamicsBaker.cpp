@@ -225,9 +225,14 @@ bool FStylizedDynamicsBaker::Bake(UAnimSequence* Sequence, const FSettings& Sett
 		{
 			if (Track.PositionalKeys.Num() > 0)
 			{
-				Track.PositionalKeys.Add(Track.PositionalKeys[0]);
-				Track.RotationalKeys.Add(Track.RotationalKeys[0]);
-				Track.ScalingKeys.Add(Track.ScalingKeys[0]);
+				// Copied out first, because TArray rejects adding an element that lives inside itself.
+				const FVector3f FirstPosition = Track.PositionalKeys[0];
+				const FQuat4f FirstRotation = Track.RotationalKeys[0];
+				const FVector3f FirstScale = Track.ScalingKeys[0];
+
+				Track.PositionalKeys.Add(FirstPosition);
+				Track.RotationalKeys.Add(FirstRotation);
+				Track.ScalingKeys.Add(FirstScale);
 			}
 		}
 	}
