@@ -84,17 +84,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Simulation, meta=(UIMin="30", ClampMin="1", UIMax="120", ForceUnits="Hz"))
 	float SimulationFrequency = 60.f;
 
-	/** Warm the simulation up until it repeats at the loop boundary, then record one traversal. */
+	/** A looping bake warms the simulation up until it repeats at the loop boundary, then records one traversal. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Looping)
-	bool bTreatAsLooping = true;
+	EStylizedDynamicsLoopMode LoopMode = EStylizedDynamicsLoopMode::Automatic;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Looping, meta=(EditCondition="bTreatAsLooping", UIMin="1", ClampMin="1"))
+	/** How closely the first and last poses must match to call the sequence a cycle. The root and pelvis are not compared. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Looping, meta=(EditCondition="LoopMode == EStylizedDynamicsLoopMode::Automatic", EditConditionHides, UIMin="0", ClampMin="0"))
+	float LoopDetectionTolerance = 0.1f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Looping, meta=(EditCondition="LoopMode != EStylizedDynamicsLoopMode::NonLooping", UIMin="1", ClampMin="1"))
 	int32 MinWarmupLoops = 2;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Looping, meta=(EditCondition="bTreatAsLooping", UIMin="1", ClampMin="1"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Looping, meta=(EditCondition="LoopMode != EStylizedDynamicsLoopMode::NonLooping", UIMin="1", ClampMin="1"))
 	int32 MaxWarmupLoops = 16;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Looping, meta=(EditCondition="bTreatAsLooping"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Looping, meta=(EditCondition="LoopMode != EStylizedDynamicsLoopMode::NonLooping"))
 	FStylizedDynamicsLoopTolerances LoopTolerances;
 
 	/** Simulate faster than the sequence's own frame rate. Raised to the next integer multiple so recorded samples still land on source frames. */

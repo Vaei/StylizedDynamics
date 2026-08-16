@@ -80,6 +80,8 @@ Suppressed bones still anchor their children, and their solver state is held at 
 
 ## Looping bakes
 
+`Loop Mode` defaults to **Automatic**: the modifier samples the pose at `0` and at `PlayLength` and treats the sequence as a cycle when every bone matches within `Loop Detection Tolerance`. The root and pelvis are excluded from that comparison, since a travelling cycle accumulates translation there. **Looping** and **Non Looping** force the decision.
+
 For a looping sequence the modifier does not start from zero and record the first pass. It simulates the animation repeatedly without recording, carrying solver state continuously across each loop boundary, and compares state at corresponding boundaries until positional offset, linear velocity, rotational offset and angular velocity all repeat within tolerance. Only then does it record one final traversal.
 
 One period is `[0, PlayLength)`. The terminal key is written as a copy of the first, matching Unreal's `NumberOfKeys == NumberOfFrames + 1` so the track loops without an extra discontinuous frame.

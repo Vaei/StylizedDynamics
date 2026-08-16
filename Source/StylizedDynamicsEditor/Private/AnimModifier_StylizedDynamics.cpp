@@ -15,7 +15,7 @@
 int32 UAnimModifier_StylizedDynamics::GetNativeClassRevision() const
 {
 	// Bump when the solver maths changes, so already applied instances are flagged as out of date.
-	return 1;
+	return 2;
 }
 
 void UAnimModifier_StylizedDynamics::OnApply_Implementation(UAnimSequence* AnimationSequence)
@@ -38,7 +38,8 @@ void UAnimModifier_StylizedDynamics::OnApply_Implementation(UAnimSequence* Anima
 	Settings.ExternalForceInComponentSpace = ExternalForce;
 	Settings.ExternalTorqueInComponentSpace = FVector::DegreesToRadians(ExternalTorque);
 	Settings.SimulationFrequency = SimulationFrequency;
-	Settings.bTreatAsLooping = bTreatAsLooping;
+	Settings.LoopMode = LoopMode;
+	Settings.LoopDetectionTolerance = LoopDetectionTolerance;
 	Settings.MinWarmupLoops = MinWarmupLoops;
 	Settings.MaxWarmupLoops = MaxWarmupLoops;
 	Settings.Tolerances = LoopTolerances;
@@ -100,7 +101,7 @@ void UAnimModifier_StylizedDynamics::OnApply_Implementation(UAnimSequence* Anima
 		Controller.SetBoneTrackKeys(Track.BoneName, Track.PositionalKeys, Track.RotationalKeys, Track.ScalingKeys, bShouldTransact);
 	}
 
-	if (bTreatAsLooping && !Result.bConverged)
+	if (Result.bLooping && !Result.bConverged)
 	{
 		UE_LOG(LogStylizedDynamics, Warning,
 			TEXT("Stylized Dynamics: %s did not reach a periodic steady state within %d warmup loops. ")
@@ -109,8 +110,9 @@ void UAnimModifier_StylizedDynamics::OnApply_Implementation(UAnimSequence* Anima
 	}
 	else
 	{
-		UE_LOG(LogStylizedDynamics, Log, TEXT("Stylized Dynamics baked %d bone tracks into %s (%d warmup loops, %dx sample rate)."),
-			Result.Tracks.Num(), *AnimationSequence->GetName(), Result.WarmupLoops, Result.EffectiveSampleRateMultiplier);
+		UE_LOG(LogStylizedDynamics, Log, TEXT("Stylized Dynamics baked %d bone tracks into %s as %s (%d warmup loops, %dx sample rate)."),
+			Result.Tracks.Num(), *AnimationSequence->GetName(), Result.bLooping ? TEXT("looping") : TEXT("non-looping"),
+			Result.WarmupLoops, Result.EffectiveSampleRateMultiplier);
 	}
 }
 

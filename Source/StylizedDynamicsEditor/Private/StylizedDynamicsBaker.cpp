@@ -12,6 +12,53 @@
 
 #define LOCTEXT_NAMESPACE "StylizedDynamicsBaker"
 
+namespace
+{
+	void SampleLocalPose(UAnimSequence* Sequence, const FBoneContainer& BoneContainer, double Time, TArray<FTransform>& OutTransforms)
+	{
+		FMemMark Mark(FMemStack::Get());
+
+		FCompactPose CompactPose;
+		FBlendedCurve Curve;
+		UE::Anim::FStackAttributeContainer Attributes;
+		CompactPose.SetBoneContainer(&BoneContainer);
+		CompactPose.ResetToRefPose();
+		Curve.InitFrom(BoneContainer);
+		FAnimationPoseData PoseData(CompactPose, Curve, Attributes);
+
+		FAnimExtractContext ExtractContext(Time, /*bExtractRootMotion*/ false);
+		ExtractContext.bIgnoreRootLock = true;
+		Sequence->GetAnimationPose(PoseData, ExtractContext);
+
+		OutTransforms = CompactPose.GetBones();
+	}
+
+	bool IsSequenceLooping(UAnimSequence* Sequence, const FBoneContainer& BoneContainer, double PlayLength, float Tolerance)
+	{
+		TArray<FTransform> FirstPose;
+		TArray<FTransform> LastPose;
+		SampleLocalPose(Sequence, BoneContainer, 0.0, FirstPose);
+		SampleLocalPose(Sequence, BoneContainer, PlayLength, LastPose);
+
+		if (FirstPose.Num() != LastPose.Num())
+		{
+			return false;
+		}
+
+		// Root and pelvis are skipped. A travelling cycle accumulates translation on the root, and animators
+		// sometimes author that travel onto the pelvis instead.
+		for (int32 BoneIndex = 2; BoneIndex < FirstPose.Num(); ++BoneIndex)
+		{
+			if (!FirstPose[BoneIndex].Equals(LastPose[BoneIndex], Tolerance))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+}
+
 bool FStylizedDynamicsBaker::Bake(UAnimSequence* Sequence, const FSettings& Settings, FResult& OutResult, FText& OutFailureReason)
 {
 	if (!Sequence || !Settings.BoneSettings || !Settings.Chains)
@@ -193,7 +240,14 @@ bool FStylizedDynamicsBaker::Bake(UAnimSequence* Sequence, const FSettings& Sett
 		}
 	};
 
-	if (Settings.bTreatAsLooping)
+	switch (Settings.LoopMode)
+	{
+	case EStylizedDynamicsLoopMode::Looping:		OutResult.bLooping = true; break;
+	case EStylizedDynamicsLoopMode::NonLooping:		OutResult.bLooping = false; break;
+	default:										OutResult.bLooping = IsSequenceLooping(Sequence, BoneContainer, PlayLength, Settings.LoopDetectionTolerance); break;
+	}
+
+	if (OutResult.bLooping)
 	{
 		const int32 MinLoops = FMath::Max(Settings.MinWarmupLoops, 1);
 		const int32 MaxLoops = FMath::Max(Settings.MaxWarmupLoops, MinLoops);

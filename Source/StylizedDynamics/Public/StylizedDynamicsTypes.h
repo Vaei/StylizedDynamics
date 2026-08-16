@@ -477,6 +477,18 @@ private:
 	float BlendTimer = 0.f;
 };
 
+/** How the animation modifier decides whether a sequence is a cycle. */
+UENUM(BlueprintType)
+enum class EStylizedDynamicsLoopMode : uint8
+{
+	/** Compare the first and last poses and treat the sequence as a cycle when they match. */
+	Automatic,
+	/** Warm the simulation up to a periodic steady state and make the baked cycle wrap seamlessly. */
+	Looping,
+	/** Start from rest at the first frame and record straight through. */
+	NonLooping
+};
+
 /** Convergence thresholds for the animation modifier's steady-state loop warmup. */
 USTRUCT(BlueprintType)
 struct STYLIZEDDYNAMICS_API FStylizedDynamicsLoopTolerances

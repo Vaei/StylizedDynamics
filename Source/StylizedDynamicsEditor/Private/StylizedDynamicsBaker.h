@@ -32,7 +32,8 @@ public:
 		FVector ExternalTorqueInComponentSpace = FVector::ZeroVector;
 		float SimulationFrequency = 60.f;
 
-		bool bTreatAsLooping = true;
+		EStylizedDynamicsLoopMode LoopMode = EStylizedDynamicsLoopMode::Automatic;
+		float LoopDetectionTolerance = 0.1f;
 		int32 MinWarmupLoops = 2;
 		int32 MaxWarmupLoops = 16;
 		FStylizedDynamicsLoopTolerances Tolerances;
@@ -52,6 +53,9 @@ public:
 	struct FResult
 	{
 		TArray<FBakedTrack> Tracks;
+
+		/** What the bake actually treated the sequence as, which is the detection result under Automatic. */
+		bool bLooping = true;
 
 		/** Warmup loops actually run before recording. Equal to MaxWarmupLoops when the state never converged. */
 		int32 WarmupLoops = 0;
