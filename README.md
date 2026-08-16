@@ -1,10 +1,11 @@
-# Stylized Dynamics
+# Stylized Dynamics <img align="right" width=128, height=128 src="https://github.com/Vaei/StylizedDynamics/blob/main/Resources/Icon128.png">
 
-Stylized secondary motion for skeletal animation. Selected bones lag behind, overshoot and settle against their authored transforms, giving overlapping action and follow-through in the spirit of the physics-assisted technique used on *Moss*.
+> [!IMPORTANT]
+> Stylized secondary motion for skeletal animation
+> <br>Procedural overlap and follow-through
+> <br>In the spirit of the physics-assisted technique [used on *Moss*](https://agora.community/content/overlapping-action-through-the-miracle-of-physics?utm_source=chatgpt.com)
 
-This is an animation stylization system, not a simulation. It deliberately permits nonphysical values, and none of it touches Chaos rigid bodies, Physics Assets, AnimDynamics or the Spring Controller.
-
-Supports UE5.8+.
+Supports UE5.8+
 
 ## What you get
 
