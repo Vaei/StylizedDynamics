@@ -12,6 +12,11 @@ Supports UE5.8+
 
 ## What you get
 
+_On vs Off Gif Previews - Highly Exaggerated + Squash/Stretch_
+
+<img width="337" height="373" alt="UnrealEditor-Win64-DebugGame_2026-08-16_23-02-42" src="https://github.com/user-attachments/assets/44dffda2-1c14-44f4-83d5-ea4f9ba430e5" /> <img width="318" height="416" alt="UnrealEditor-Win64-DebugGame_2026-08-16_23-03-24" src="https://github.com/user-attachments/assets/758f1d88-878e-4211-a193-6f85d09d439c" />
+
+
 - **Stylized Dynamics** anim graph node - a skeletal control node that runs the solver every frame against the incoming pose.
 - **Stylized Dynamics (States)** - a subclass that keys node-wide multipliers off a gameplay tag and blends between them, so one bone setup can read as idle wandering or high-paced combat.
 - **Anim Modifier Stylized Dynamics** - bakes the identical result into a `UAnimSequence`, with a true steady-state warmup so cyclic animations loop cleanly.
