@@ -97,3 +97,8 @@ Applying caches the original keys on the applied modifier instance, so **Revert*
 ## Performance
 
 Sized for 5-30 bones on a character. Bone references, solve order and every scratch array are built once, and only rebuilt when the structure hash changes; evaluation allocates nothing. Bones whose effective influence is zero skip integration entirely but stay as chain anchors for their children.
+
+## Changelog
+
+### 1.0.0
+* Initial Release
