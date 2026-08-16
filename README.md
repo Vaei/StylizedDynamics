@@ -7,6 +7,9 @@
 
 Supports UE5.8+
 
+> [!CAUTION]
+> Work in progress. Expect bugs and undocumented changelist.
+
 ## What you get
 
 - **Stylized Dynamics** anim graph node - a skeletal control node that runs the solver every frame against the incoming pose.
